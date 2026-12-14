@@ -1,0 +1,70 @@
+"""Mapas estroboscopicos del oscilador de Duffing forzado con RK4.
+Ecuacion general:  x'' + delta x' + s*x + beta x^3 = gamma cos(omega t)
+Ej. 2 (guia, literal): -alpha x con alpha=-1  ->  s=+1 (pozo simple)
+Ej. 3 (Guckenheimer-Holmes): -x + x^3          ->  s=-1 (doble pozo)
+"""
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+
+def rhs(t, x, v, d, a, b, g, w):
+    return v, -d * v - a * x - b * x**3 + g * np.cos(w * t)
+
+
+def rk4(t, x, v, h, p):
+    k1x, k1v = rhs(t, x, v, *p)
+    k2x, k2v = rhs(t + h/2, x + h/2*k1x, v + h/2*k1v, *p)
+    k3x, k3v = rhs(t + h/2, x + h/2*k2x, v + h/2*k2v, *p)
+    k4x, k4v = rhs(t + h, x + h*k3x, v + h*k3v, *p)
+    return (x + h/6*(k1x + 2*k2x + 2*k3x + k4x),
+            v + h/6*(k1v + 2*k2v + 2*k3v + k4v))
+
+
+def mapa_estroboscopico(p, x0, v0, spread, N, n_trans, n_puntos, pasos=200, seed=0):
+    """Integra N condiciones iniciales cercanas; descarta n_trans periodos
+    y registra (x, v) en t = nT exactamente (T = pasos*h)."""
+    w = p[4]
+    T = 2*np.pi/w
+    h = T/pasos
+    rng = np.random.default_rng(seed)
+    x = x0 + spread*rng.uniform(-1, 1, N)
+    v = v0 + spread*rng.uniform(-1, 1, N)
+    k = 0
+    X, V = [], []
+    for n in range(n_trans + n_puntos):
+        if n >= n_trans:
+            X.append(x.copy()); V.append(v.copy())
+        for _ in range(pasos):
+            x, v = rk4(k*h, x, v, h, p)
+            k += 1
+    return np.array(X), np.array(V)
+
+
+def graficar(X, V, titulo, xlim, ylim, archivo, colores=True):
+    N = X.shape[1]
+    plt.figure(figsize=(7, 6))
+    if colores:
+        c = np.tile(np.arange(N), (X.shape[0], 1)).ravel()
+        plt.scatter(X.ravel(), V.ravel(), c=c, cmap="jet", s=0.4)
+    else:
+        plt.scatter(X.ravel(), V.ravel(), color="k", s=0.4)
+    plt.xlim(xlim); plt.ylim(ylim)
+    plt.xlabel("$x$"); plt.ylabel(r"$\dot{x}$"); plt.title(titulo)
+    plt.grid(True, ls="--", alpha=0.4)
+    plt.savefig(archivo, dpi=200, bbox_inches="tight")
+    plt.close()
+
+
+if __name__ == "__main__":
+    # Ejercicio 2
+    p2 = (0.02, 1.0, 5.0, 8.0, 0.5)   # s=+1
+    X, V = mapa_estroboscopico(p2, 1.4, 0.0, 0.1, N=150, n_trans=150, n_puntos=300)
+    print("Ej2 x:", X.min(), X.max(), " v:", V.min(), V.max())
+    graficar(X, V, r"Mapa estroboscópico, Ej. 2 ($\delta=0.02$)", (1.05, 1.75), (-2.6, 2.6), "ej2.png")
+    # Ejercicio 3
+    p3 = (0.15, -1.0, 1.0, 0.3, 1.0)  # s=-1
+    X, V = mapa_estroboscopico(p3, 0.0, 0.0, 1.0, N=100, n_trans=200, n_puntos=500)
+    print("Ej3 x:", X.min(), X.max(), " v:", V.min(), V.max())
+    graficar(X, V, r"Mapa estroboscópico, Ej. 3 ($\delta=0.15$)", (-1.5, 1.5), (-0.7, 1.2), "ej3.png", colores=False)
